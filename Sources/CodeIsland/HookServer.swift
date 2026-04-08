@@ -50,6 +50,12 @@ class HookServer {
         listener?.start(queue: .main)
     }
 
+    nonisolated static func isSocketAvailable() -> Bool {
+        var statBuf = stat()
+        guard stat(HookServer.socketPath, &statBuf) == 0 else { return false }
+        return (statBuf.st_mode & S_IFMT) == S_IFSOCK
+    }
+
     func stop() {
         listener?.cancel()
         listener = nil

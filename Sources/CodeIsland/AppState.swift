@@ -856,6 +856,10 @@ final class AppState {
             snapshot.tmuxPane = p.tmuxPane
             snapshot.tmuxClientTty = p.tmuxClientTty
             snapshot.termBundleId = p.termBundleId
+            snapshot.hostAppName = p.hostAppName
+            snapshot.hostAppPath = p.hostAppPath
+            snapshot.hostAppIconPath = p.hostAppIconPath
+            snapshot.hostAppPid = p.hostAppPid
             snapshot.lastActivity = p.lastActivity
             // Restore persisted cliPid — enables immediate process monitoring for all CLIs
             if let pid = p.cliPid, pid > 0 {

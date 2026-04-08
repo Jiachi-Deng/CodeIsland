@@ -30,10 +30,45 @@ struct TerminalActivator {
         "com.qoder.ide": "Qoder",
         "com.factory.app": "Factory",
         "com.tencent.codebuddy": "CodeBuddy",
+        "com.letta.cowork": "Letta",
+        "com.todesktop.260305dtu2nh5": "Letta",
         "ai.opencode.desktop": "OpenCode",
     ]
 
+    private static let lettaFallbackAppPaths: [String] = [
+        "/Applications/Letta.app",
+        "/Applications/Letta Code.app",
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications/Letta.app").path,
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications/Letta Code.app").path,
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads/Letta.app").path,
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads/Letta Code.app").path,
+    ]
+
     static func activate(session: SessionSnapshot, sessionId: String? = nil) {
+        if let pid = session.hostAppPid,
+           let runningApp = NSRunningApplication(processIdentifier: pid) {
+            if runningApp.isHidden { runningApp.unhide() }
+            let activated = runningApp.activate(options: [.activateAllWindows])
+            if activated { return }
+            raiseProcessWindow(pid)
+        }
+
+        if let appPath = session.hostAppPath, !appPath.isEmpty {
+            if isGenericElectronAppPath(appPath),
+               let lettaAppPath = resolveLettaFallbackAppPath() {
+                activateByPath(lettaAppPath)
+                return
+            }
+            activateByPath(appPath)
+            return
+        }
+
+        if session.source == "letta",
+           let lettaAppPath = resolveLettaFallbackAppPath() {
+            activateByPath(lettaAppPath)
+            return
+        }
+
         // Native app by bundle ID (e.g. Codex APP vs Codex CLI)
         if let bundleId = session.termBundleId,
            nativeAppBundles[bundleId] != nil {
@@ -293,12 +328,56 @@ struct TerminalActivator {
             $0.bundleIdentifier == bundleId
         }) {
             if app.isHidden { app.unhide() }
-            app.activate()
+            _ = app.activate(options: [.activateAllWindows])
         }
         // Also use openApplication for reliable Space switching (Electron apps like VSCode)
         if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId) {
             NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
         }
+    }
+
+    private static func activateByPath(_ appPath: String) {
+        let url = URL(fileURLWithPath: appPath)
+        let resolvedPath = url.standardizedFileURL.path
+
+        if let app = NSWorkspace.shared.runningApplications.first(where: {
+            guard let bundleURL = $0.bundleURL else { return false }
+            return bundleURL.resolvingSymlinksInPath().standardizedFileURL.path == URL(fileURLWithPath: resolvedPath).resolvingSymlinksInPath().standardizedFileURL.path
+        }) {
+            if app.isHidden { app.unhide() }
+            let activated = app.activate(options: [.activateAllWindows])
+            if activated { return }
+        }
+
+        if FileManager.default.fileExists(atPath: resolvedPath) {
+            NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: resolvedPath), configuration: NSWorkspace.OpenConfiguration())
+        }
+    }
+
+    private static func isGenericElectronAppPath(_ appPath: String) -> Bool {
+        appPath.hasSuffix("/node_modules/electron/dist/Electron.app")
+            || appPath.hasSuffix("/Electron.app")
+    }
+
+    private static func resolveLettaFallbackAppPath() -> String? {
+        lettaFallbackAppPaths.first(where: { FileManager.default.fileExists(atPath: $0) })
+    }
+
+    private static func raiseProcessWindow(_ pid: pid_t) {
+        let script = """
+        tell application "System Events"
+            try
+                set targetApp to first application process whose unix id is \(pid)
+                set frontmost of targetApp to true
+                if (count of windows of targetApp) > 0 then
+                    try
+                        perform action "AXRaise" of front window of targetApp
+                    end try
+                end if
+            end try
+        end tell
+        """
+        runAppleScript(script)
     }
 
     // MARK: - Generic (bring app to front)

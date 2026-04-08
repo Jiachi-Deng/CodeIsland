@@ -19,6 +19,10 @@ struct PersistedSession: Codable {
     let tmuxClientTty: String?
     let termBundleId: String?
     let cliPid: Int32?
+    let hostAppName: String?
+    let hostAppPath: String?
+    let hostAppIconPath: String?
+    let hostAppPid: Int32?
     let startTime: Date
     let lastActivity: Date
 }
@@ -47,6 +51,10 @@ enum SessionPersistence {
                 tmuxClientTty: s.tmuxClientTty,
                 termBundleId: s.termBundleId,
                 cliPid: s.cliPid,
+                hostAppName: s.hostAppName,
+                hostAppPath: s.hostAppPath,
+                hostAppIconPath: s.hostAppIconPath,
+                hostAppPid: s.hostAppPid,
                 startTime: s.startTime,
                 lastActivity: s.lastActivity
             )

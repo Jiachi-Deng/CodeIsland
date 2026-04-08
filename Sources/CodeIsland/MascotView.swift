@@ -38,6 +38,8 @@ struct MascotView: View {
                 DroidView(status: status, size: size)
             case "codebuddy":
                 BuddyView(status: status, size: size)
+            case "letta":
+                BuddyView(status: status, size: size)
             case "opencode":
                 OpenCodeView(status: status, size: size)
             default:

@@ -1093,6 +1093,7 @@ private struct SessionListView: View {
                 ("qoder", "Qoder"),
                 ("droid", "Factory"),
                 ("codebuddy", "CodeBuddy"),
+                ("letta", "Letta"),
                 ("opencode", "OpenCode"),
             ]
             var result: [(String, String?, [String])] = []
@@ -1716,6 +1717,7 @@ private struct TerminalJumpButton: View {
         "qoder": "com.qoder.ide",
         "droid": "com.factory.app",
         "codebuddy": "com.tencent.codebuddy",
+        "letta": "com.todesktop.260305dtu2nh5",
         "codex": "com.openai.codex",
         "opencode": "ai.opencode.desktop",
     ]
@@ -1723,6 +1725,25 @@ private struct TerminalJumpButton: View {
     private static var termIconCache: [String: NSImage] = [:]
 
     private var termIcon: NSImage? {
+        if let iconPath = session.hostAppIconPath, !iconPath.isEmpty {
+            let cacheKey = "icon:\(iconPath)"
+            if let cached = Self.termIconCache[cacheKey] { return cached }
+            if let icon = NSImage(contentsOfFile: iconPath) {
+                icon.size = NSSize(width: 13, height: 13)
+                Self.termIconCache[cacheKey] = icon
+                return icon
+            }
+        }
+
+        if let appPath = session.hostAppPath, !appPath.isEmpty {
+            let cacheKey = "app:\(appPath)"
+            if let cached = Self.termIconCache[cacheKey] { return cached }
+            let icon = NSWorkspace.shared.icon(forFile: appPath)
+            icon.size = NSSize(width: 13, height: 13)
+            Self.termIconCache[cacheKey] = icon
+            return icon
+        }
+
         let bid = session.termBundleId ?? Self.sourceBundleIds[session.source]
         guard let bid else { return nil }
         if let cached = Self.termIconCache[bid] { return cached }
@@ -1867,6 +1888,7 @@ private let cliIconFiles: [String: String] = [
     "qoder": "qoder",
     "droid": "factory",
     "codebuddy": "codebuddy",
+    "letta": "letta",
     "opencode": "opencode",
 ]
 

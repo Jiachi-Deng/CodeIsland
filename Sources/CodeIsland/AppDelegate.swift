@@ -5,10 +5,12 @@ import os.log
 @MainActor
 class AppDelegate: NSObject, NSApplicationDelegate {
     private static let log = Logger(subsystem: "com.codeisland", category: "AppDelegate")
+    private static let hookServerRecoveryInterval: TimeInterval = 10
 
     var panelController: PanelWindowController?
     private var hookServer: HookServer?
     private var hookRecoveryTimer: Timer?
+    private var hookServerRecoveryTimer: Timer?
     private var lastHookCheck: Date = .distantPast
     private var globalShortcutMonitor: Any?
     private var localShortcutMonitor: Any?
@@ -42,11 +44,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         hookRecoveryTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in
             self?.checkAndRepairHooks()
         }
+        hookServerRecoveryTimer = Timer.scheduledTimer(withTimeInterval: Self.hookServerRecoveryInterval, repeats: true) { [weak self] _ in
+            self?.ensureHookServerListening()
+        }
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification,
             object: nil, queue: .main
         ) { [weak self] _ in
             self?.checkAndRepairHooks()
+            self?.ensureHookServerListening()
         }
 
         #if DEBUG
@@ -93,6 +99,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         hookRecoveryTimer?.invalidate()
+        hookServerRecoveryTimer?.invalidate()
         teardownGlobalShortcut()
         appState.saveSessions()
         hookServer?.stop()
@@ -176,5 +183,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if !repaired.isEmpty {
             Self.log.info("Auto-repaired hooks for: \(repaired.joined(separator: ", "))")
         }
+    }
+
+    private func ensureHookServerListening() {
+        guard !HookServer.isSocketAvailable() else { return }
+        Self.log.warning("HookServer socket missing, restarting listener")
+        hookServer?.stop()
+        hookServer = HookServer(appState: appState)
+        hookServer?.start()
     }
 }

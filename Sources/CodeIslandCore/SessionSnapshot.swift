@@ -16,6 +16,7 @@ public struct SessionSnapshot {
         "qoder",
         "droid",
         "codebuddy",
+        "letta",
         "opencode",
     ]
 
@@ -42,6 +43,10 @@ public struct SessionSnapshot {
     public var tmuxClientTty: String?   // tmux client TTY for real terminal detection
     public var termBundleId: String?    // __CFBundleIdentifier for precise terminal ID
     public var cliPid: pid_t?            // CLI process PID (from bridge _ppid)
+    public var hostAppName: String?
+    public var hostAppPath: String?
+    public var hostAppIconPath: String?
+    public var hostAppPid: pid_t?
     public var source: String = "claude" // "claude" or "codex"
     public var interrupted: Bool = false
     public var sessionTitle: String?
@@ -150,6 +155,7 @@ public struct SessionSnapshot {
         case "qoder": return "Qoder"
         case "droid": return "Factory"
         case "codebuddy": return "CodeBuddy"
+        case "letta": return "Letta"
         case "opencode": return "OpenCode"
         default: return source.capitalized
         }
@@ -192,6 +198,8 @@ public struct SessionSnapshot {
         "com.qoder.ide": "Qoder",
         "com.factory.app": "Factory",
         "com.tencent.codebuddy": "CodeBuddy",
+        "com.letta.cowork": "Letta",
+        "com.todesktop.260305dtu2nh5": "Letta",
         "com.openai.codex": "Codex",
         "ai.opencode.desktop": "OpenCode",
     ]
@@ -203,12 +211,18 @@ public struct SessionSnapshot {
         "com.qoder.ide": "qoder",
         "com.factory.app": "droid",
         "com.tencent.codebuddy": "codebuddy",
+        "com.letta.cowork": "letta",
+        "com.todesktop.260305dtu2nh5": "letta",
         "com.openai.codex": "codex",
         "ai.opencode.desktop": "opencode",
     ]
 
     /// Short terminal/app name for display tag
     public var terminalName: String? {
+        if let hostAppName {
+            let trimmed = hostAppName.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { return trimmed }
+        }
         // If termBundleId is a known app, show app name (APP mode)
         if let bid = termBundleId, let name = Self.appBundleNames[bid] {
             return name
@@ -452,7 +466,10 @@ public func reduceEvent(
         // Cursor-specific: AI reply arrives here (in "text" field), not in Stop
         if let text = event.rawJSON["text"] as? String, !text.isEmpty {
             sessions[sessionId]?.lastAssistantMessage = text
-            sessions[sessionId]?.addRecentMessage(ChatMessage(isUser: false, text: text))
+            let isDuplicate = sessions[sessionId]?.recentMessages.last.map { !$0.isUser && $0.text == text } == true
+            if !isDuplicate {
+                sessions[sessionId]?.addRecentMessage(ChatMessage(isUser: false, text: text))
+            }
         }
         sessions[sessionId]?.status = .processing
     case "Stop":
@@ -467,7 +484,10 @@ public func reduceEvent(
             ?? event.rawJSON["message"] as? String
         if let msg = assistantMsg {
             sessions[sessionId]?.lastAssistantMessage = msg
-            sessions[sessionId]?.addRecentMessage(ChatMessage(isUser: false, text: msg))
+            let isDuplicate = sessions[sessionId]?.recentMessages.last.map { !$0.isUser && $0.text == msg } == true
+            if !isDuplicate {
+                sessions[sessionId]?.addRecentMessage(ChatMessage(isUser: false, text: msg))
+            }
         } else if sessions[sessionId]?.lastAssistantMessage == nil,
                   sessions[sessionId]?.recentMessages.last?.isUser == true {
             // No reply content from hook (e.g. CodeBuddy) -- add placeholder
@@ -496,6 +516,10 @@ public func reduceEvent(
         }
         if let app = event.rawJSON["_term_app"] as? String, !app.isEmpty { sessions[sessionId]?.termApp = app }
         if let bundle = event.rawJSON["_term_bundle"] as? String, !bundle.isEmpty { sessions[sessionId]?.termBundleId = bundle }
+        if let appName = event.rawJSON["_app_name"] as? String, !appName.isEmpty { sessions[sessionId]?.hostAppName = appName }
+        if let appPath = event.rawJSON["_app_path"] as? String, !appPath.isEmpty { sessions[sessionId]?.hostAppPath = appPath }
+        if let appIconPath = event.rawJSON["_app_icon_path"] as? String, !appIconPath.isEmpty { sessions[sessionId]?.hostAppIconPath = appIconPath }
+        if let appPid = event.rawJSON["_app_pid"] as? Int, appPid > 0 { sessions[sessionId]?.hostAppPid = pid_t(appPid) }
         if let ses = event.rawJSON["_iterm_session"] as? String, !ses.isEmpty { sessions[sessionId]?.itermSessionId = ses }
         if let tty = event.rawJSON["_tty"] as? String, !tty.isEmpty { sessions[sessionId]?.ttyPath = tty }
         if let kitty = event.rawJSON["_kitty_window"] as? String, !kitty.isEmpty { sessions[sessionId]?.kittyWindowId = kitty }
@@ -624,6 +648,18 @@ public func extractMetadata(into sessions: inout [String: SessionSnapshot], sess
     }
     if let ppid = event.rawJSON["_ppid"] as? Int, ppid > 0 {
         sessions[sessionId]?.cliPid = pid_t(ppid)
+    }
+    if let appName = event.rawJSON["_app_name"] as? String, !appName.isEmpty {
+        sessions[sessionId]?.hostAppName = appName
+    }
+    if let appPath = event.rawJSON["_app_path"] as? String, !appPath.isEmpty {
+        sessions[sessionId]?.hostAppPath = appPath
+    }
+    if let appIconPath = event.rawJSON["_app_icon_path"] as? String, !appIconPath.isEmpty {
+        sessions[sessionId]?.hostAppIconPath = appIconPath
+    }
+    if let appPid = event.rawJSON["_app_pid"] as? Int, appPid > 0 {
+        sessions[sessionId]?.hostAppPid = pid_t(appPid)
     }
     if let source = SessionSnapshot.normalizedSupportedSource(event.rawJSON["_source"] as? String) {
         sessions[sessionId]?.source = source
